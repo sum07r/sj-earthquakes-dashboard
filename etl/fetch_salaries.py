@@ -21,7 +21,7 @@ def _clean_dollars(series: pd.Series) -> pd.Series:
 def fetch_salaries() -> pd.DataFrame:
     resp = requests.get(URL, timeout=20, headers={"User-Agent": "Mozilla/5.0"})
     resp.raise_for_status()
-    tables = pd.read_html(io.StringIO(resp.text))
+    tables = pd.read_html(io.StringIO(resp.text), flavor="bs4")
     df = tables[0]
     df["player_name"] = df["First Name"].str.strip() + " " + df["Last Name"].str.strip()
     df["base_salary"] = _clean_dollars(df["Base Salary"])
