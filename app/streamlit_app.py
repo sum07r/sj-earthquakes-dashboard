@@ -7,7 +7,7 @@ Then: streamlit run app/streamlit_app.py
 """
 import pandas as pd
 import streamlit as st
-from lib import charts, scoring
+from lib import charts, scoring, styles
 from lib.data_loader import (
     EARTHQUAKES_NAME,
     EARTHQUAKES_TEAM_ID,
@@ -17,9 +17,10 @@ from lib.data_loader import (
     load_outfield,
 )
 
-st.set_page_config(page_title="SJ Earthquakes Dashboard", layout="wide")
+st.set_page_config(page_title="SJ Earthquakes Dashboard", layout="wide", page_icon="⚽")
+styles.inject()
 
-st.title(f"⚽ {EARTHQUAKES_NAME} — Club Dashboard")
+st.title(f"{EARTHQUAKES_NAME} — Club Dashboard")
 st.caption(
     "MVP built on American Soccer Analysis's public stats API and the MLSPA public salary "
     "guide. See **Known limitations** at the bottom of the Scouting tab before relying on this "
@@ -46,34 +47,71 @@ ALL_POSITIONS = sorted(outfield["general_position"].dropna().unique().tolist()) 
 def _combined_squad_table() -> pd.DataFrame:
     rows = []
     for _, r in outfield_squad.iterrows():
+        top_action = scoring.top_contributing_action(r, is_gk=False)
+        top_pctl = r.get(f"pctl_{top_action.lower()}") if top_action != "N/A" else None
         rows.append({
             "Player": r["player_name"],
             "Position": r["general_position"],
             "Minutes": r["minutes_played"],
             "Goals": r.get("goals"),
             "xG": round(r.get("xgoals", 0) or 0, 2) if pd.notna(r.get("xgoals")) else None,
-            "Top strength": scoring.top_contributing_action(r, is_gk=False),
+            "Top strength": top_action,
+            "Top Pctl": round(top_pctl, 0) if pd.notna(top_pctl) else None,
+            "Balanced Fit": round(scoring.fit_score(r, "Balanced", is_gk=False), 0)
+            if pd.notna(scoring.fit_score(r, "Balanced", is_gk=False)) else None,
             "Base Salary ($)": r.get("base_salary"),
         })
     for _, r in gk_squad.iterrows():
+        top_action = scoring.top_contributing_action(r, is_gk=True)
+        top_pctl = r.get(f"pctl_{top_action.lower()}") if top_action != "N/A" else None
         rows.append({
             "Player": r["player_name"],
             "Position": "GK",
             "Minutes": r["minutes_played"],
             "Goals": None,
             "xG": None,
-            "Top strength": scoring.top_contributing_action(r, is_gk=True),
+            "Top strength": top_action,
+            "Top Pctl": round(top_pctl, 0) if pd.notna(top_pctl) else None,
+            "Balanced Fit": round(scoring.fit_score(r, "Balanced", is_gk=True), 0)
+            if pd.notna(scoring.fit_score(r, "Balanced", is_gk=True)) else None,
             "Base Salary ($)": r.get("base_salary"),
         })
     return pd.DataFrame(rows)
 
 
+SQUAD_COLUMN_CONFIG = {
+    "Top Pctl": st.column_config.ProgressColumn(
+        "Top Pctl", help="Percentile of this player's best action vs. same-position peers",
+        min_value=0, max_value=100, format="%.0f",
+    ),
+    "Balanced Fit": st.column_config.ProgressColumn(
+        "Balanced Fit", help="Fit score under a Balanced tactic (0-100)",
+        min_value=0, max_value=100, format="%.0f",
+    ),
+    "Base Salary ($)": st.column_config.NumberColumn("Base Salary ($)", format="$%d"),
+}
+
 tab1, tab2, tab3 = st.tabs(["Team Dashboard", "Player Stats", "Scouting"])
 
 with tab1:
+    styles.section_tag("Club Overview")
+    total_minutes = int(outfield_squad["minutes_played"].sum() + gk_squad["minutes_played"].sum())
+    total_xg = outfield_squad["xgoals"].sum() if "xgoals" in outfield_squad.columns else 0
+    total_goals = outfield_squad["goals"].sum() if "goals" in outfield_squad.columns else 0
+    squad_size = len(outfield_squad) + len(gk_squad)
+    styles.kpi_row([
+        ("Squad Size", str(squad_size), "outfield + goalkeepers"),
+        ("Minutes Played", f"{total_minutes:,}", "season total"),
+        ("Goals", f"{int(total_goals)}", f"xG: {total_xg:.1f}"),
+        ("Season", str(meta.get("season_used", "—")), "data source: ASA"),
+    ])
+
     st.subheader("Squad")
     squad_table = _combined_squad_table().sort_values("Minutes", ascending=False)
-    st.dataframe(squad_table, use_container_width=True, hide_index=True)
+    st.dataframe(
+        squad_table, use_container_width=True, hide_index=True,
+        column_config=SQUAD_COLUMN_CONFIG,
+    )
 
     col1, col2 = st.columns(2)
     with col1:
@@ -89,7 +127,25 @@ with tab1:
         fig2 = charts.squad_bar_chart(all_squad, "Minutes", "Player", "Minutes played this season", "Minutes")
         st.plotly_chart(fig2, use_container_width=True)
 
+    st.divider()
+    col3, col4 = st.columns(2)
+    with col3:
+        team_avg = [outfield_squad[f"pctl_{a}"].mean() for a in scoring.OUTFIELD_ACTIONS]
+        league_avg = [outfield[f"pctl_{a}"].mean() for a in scoring.OUTFIELD_ACTIONS]
+        labels = [a.capitalize() for a in scoring.OUTFIELD_ACTIONS]
+        fig3 = charts.pentagon_compare_chart(
+            labels,
+            [("Earthquakes squad avg", team_avg), ("League average", league_avg)],
+            "Squad profile vs. league average",
+        )
+        st.plotly_chart(fig3, use_container_width=True)
+    with col4:
+        avg_raw = [outfield_squad[f"ga_{a}_per96"].mean() for a in scoring.OUTFIELD_ACTIONS]
+        fig4 = charts.action_breakdown_chart(labels, avg_raw, "Average goals added per 96 min, by action")
+        st.plotly_chart(fig4, use_container_width=True)
+
 with tab2:
+    styles.section_tag("Player Stats")
     scope = st.radio("Scope", [f"{EARTHQUAKES_NAME} only", "Full league"], horizontal=True)
     scoped_outfield = outfield_squad if scope.startswith("San Jose") else outfield
     scoped_gk = gk_squad if scope.startswith("San Jose") else goalkeepers
@@ -108,6 +164,7 @@ with tab2:
         })
         .sort_values("Minutes", ascending=False),
         use_container_width=True, hide_index=True,
+        column_config={"Base Salary ($)": st.column_config.NumberColumn("Base Salary ($)", format="$%d")},
     )
     st.subheader("Goalkeepers")
     gk_cols = ["player_name", "team_name", "minutes_played", "base_salary"]
@@ -119,6 +176,7 @@ with tab2:
         })
         .sort_values("Minutes", ascending=False),
         use_container_width=True, hide_index=True,
+        column_config={"Base Salary ($)": st.column_config.NumberColumn("Base Salary ($)", format="$%d")},
     )
 
     st.divider()
@@ -130,19 +188,42 @@ with tab2:
         name_to_row[r["player_name"]] = ("gk", r)
 
     if name_to_row:
-        chosen_name = st.selectbox("Select a player", sorted(name_to_row.keys()))
-        kind, row = name_to_row[chosen_name]
-        is_gk = kind == "gk"
-        actions = scoring.GK_ACTIONS if is_gk else scoring.OUTFIELD_ACTIONS
-        values = [row.get(f"pctl_{a}") for a in actions]
-        if all(pd.isna(v) for v in values):
-            st.info(f"{chosen_name} has under {meta.get('min_minutes_floor', 300)} minutes this season — not enough data for a percentile profile.")
-        else:
+        compare_mode = st.toggle("Compare two players", value=False)
+        col_a, col_b = st.columns(2) if compare_mode else (st.container(), None)
+        with col_a:
+            chosen_name = st.selectbox("Player A", sorted(name_to_row.keys()), key="player_a")
+        chosen_name_b = None
+        if compare_mode:
+            with col_b:
+                options_b = [n for n in sorted(name_to_row.keys()) if n != chosen_name]
+                chosen_name_b = st.selectbox("Player B", options_b, key="player_b")
+
+        def _profile(name: str) -> tuple[str, list[str], list[float], bool]:
+            kind, row = name_to_row[name]
+            is_gk = kind == "gk"
+            actions = scoring.GK_ACTIONS if is_gk else scoring.OUTFIELD_ACTIONS
             labels = [a.capitalize() for a in actions]
-            fig3 = charts.percentile_profile_chart(labels, values, f"{chosen_name} — percentile vs. same-position peers")
-            st.plotly_chart(fig3, use_container_width=True)
+            values = [row.get(f"pctl_{a}") for a in actions]
+            return name, labels, values, is_gk
+
+        name_a, labels_a, values_a, is_gk_a = _profile(chosen_name)
+        if all(pd.isna(v) for v in values_a):
+            st.info(f"{name_a} has under {meta.get('min_minutes_floor', 300)} minutes this season — not enough data for a percentile profile.")
+        elif compare_mode and chosen_name_b:
+            name_b, labels_b, values_b, is_gk_b = _profile(chosen_name_b)
+            if is_gk_a != is_gk_b:
+                st.warning("Can't compare a goalkeeper with an outfield player on the same radar — pick two of the same kind.")
+            elif all(pd.isna(v) for v in values_b):
+                st.info(f"{name_b} has under {meta.get('min_minutes_floor', 300)} minutes this season — not enough data for a percentile profile.")
+            else:
+                fig = charts.pentagon_compare_chart(labels_a, [(name_a, values_a), (name_b, values_b)], f"{name_a} vs. {name_b}")
+                st.plotly_chart(fig, use_container_width=True)
+        else:
+            fig = charts.pentagon_chart(labels_a, values_a, f"{name_a} — percentile vs. same-position peers")
+            st.plotly_chart(fig, use_container_width=True)
 
 with tab3:
+    styles.section_tag("Scouting")
     st.subheader("Find a player who fits")
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -155,6 +236,7 @@ with tab3:
     if st.button("Find candidates", type="primary"):
         is_gk = position == "GK"
         pool = goalkeepers if is_gk else outfield[outfield["general_position"] == position]
+        current_squad_pool = gk_squad if is_gk else outfield_squad[outfield_squad["general_position"] == position]
         pool = pool[pool["current_team_id"] != EARTHQUAKES_TEAM_ID].copy()
 
         with_salary = pool[pool["base_salary"].notna() & (pool["base_salary"] <= budget)].copy()
@@ -171,7 +253,36 @@ with tab3:
                 "player_name": "Player", "team_name": "Current Club", "base_salary": "Base Salary ($)",
             })
             out["Fit Score"] = out["Fit Score"].round(1)
-            st.dataframe(out, use_container_width=True, hide_index=True)
+
+            col_t, col_s = st.columns([3, 2])
+            with col_t:
+                st.dataframe(
+                    out, use_container_width=True, hide_index=True,
+                    column_config={
+                        "Fit Score": st.column_config.ProgressColumn(
+                            "Fit Score", min_value=0, max_value=100, format="%.1f",
+                        ),
+                        "Base Salary ($)": st.column_config.NumberColumn("Base Salary ($)", format="$%d"),
+                    },
+                )
+            with col_s:
+                scatter_df = out.dropna(subset=["Base Salary ($)"])
+                if not scatter_df.empty:
+                    st.plotly_chart(charts.fit_vs_salary_scatter(scatter_df), use_container_width=True)
+
+            st.divider()
+            st.subheader("Top candidate vs. current squad")
+            actions = scoring.GK_ACTIONS if is_gk else scoring.OUTFIELD_ACTIONS
+            labels = [a.capitalize() for a in actions]
+            top_row = ranked.iloc[0]
+            top_values = [top_row.get(f"pctl_{a}") for a in actions]
+            series = [(top_row["player_name"], top_values)]
+            if not current_squad_pool.empty:
+                incumbent = current_squad_pool.loc[current_squad_pool["minutes_played"].idxmax()]
+                incumbent_values = [incumbent.get(f"pctl_{a}") for a in actions]
+                series.append((f"{incumbent['player_name']} (current)", incumbent_values))
+            fig_cmp = charts.pentagon_compare_chart(labels, series, f"{top_row['player_name']} — scouting fit")
+            st.plotly_chart(fig_cmp, use_container_width=True)
 
         if not unknown_salary.empty:
             with st.expander(f"{len(unknown_salary)} more candidates with unknown salary (excluded from budget filter above)"):
@@ -182,6 +293,9 @@ with tab3:
                         columns={"player_name": "Player", "team_name": "Current Club"}
                     ),
                     use_container_width=True, hide_index=True,
+                    column_config={
+                        "Fit Score": st.column_config.ProgressColumn("Fit Score", min_value=0, max_value=100, format="%.1f"),
+                    },
                 )
 
     st.caption(
