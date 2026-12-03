@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from mls_team_meta import TEAM_META
 from name_match import normalize_name
 
 RAW_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "raw")
@@ -162,10 +163,96 @@ def build_goalkeepers() -> tuple[pd.DataFrame, list[str]]:
     return gk, unmatched
 
 
+def _game_result(team_id: str, game: pd.Series) -> tuple[int, int, str, Any]:
+    """Returns (goals_for, goals_against, result W/D/L, manager_id) for `team_id` in `game`."""
+    is_home = game["home_team_id"] == team_id
+    gf = game["home_score"] if is_home else game["away_score"]
+    ga = game["away_score"] if is_home else game["home_score"]
+    result = "W" if gf > ga else ("L" if gf < ga else "D")
+    manager_id = game["home_manager_id"] if is_home else game["away_manager_id"]
+    return gf, ga, result, manager_id
+
+
+def build_club_summary(outfield: pd.DataFrame) -> pd.DataFrame:
+    """One row per active MLS club: regular-season standings (points, GD, rank
+    overall + within conference), last result, recent form, current manager,
+    and the club's top scorer / most-assists outfield player."""
+    games = pd.DataFrame(_load_raw("games"))
+    games["date_time_utc"] = pd.to_datetime(games["date_time_utc"].str.replace(" UTC", "", regex=False))
+    games = games.sort_values("date_time_utc")
+
+    managers = pd.DataFrame(_load_raw("managers"))
+    manager_name_by_id = dict(zip(managers["manager_id"], managers.get("manager_name")))
+
+    rows = []
+    for team_id, info in TEAM_META.items():
+        team_games = games[(games["home_team_id"] == team_id) | (games["away_team_id"] == team_id)]
+        if team_games.empty:
+            continue
+
+        regular = team_games[~team_games["knockout_game"].fillna(False)].copy()
+        regular["gf"] = np.where(regular["home_team_id"] == team_id, regular["home_score"], regular["away_score"])
+        regular["ga"] = np.where(regular["home_team_id"] == team_id, regular["away_score"], regular["home_score"])
+        wins = int((regular["gf"] > regular["ga"]).sum())
+        draws = int((regular["gf"] == regular["ga"]).sum())
+        losses = int((regular["gf"] < regular["ga"]).sum())
+
+        last_game = team_games.iloc[-1]
+        last_gf, last_ga, last_result, last_manager_id = _game_result(team_id, last_game)
+        opponent_id = last_game["away_team_id"] if last_game["home_team_id"] == team_id else last_game["home_team_id"]
+        opponent_name = TEAM_META.get(opponent_id, {}).get("name", "Unknown")
+
+        form_games = team_games.tail(5)
+        form = "".join(_game_result(team_id, g)[2] for _, g in form_games.iterrows())
+
+        club_outfield = outfield[outfield["current_team_id"] == team_id]
+        top_scorer_name, top_scorer_goals = None, None
+        most_assists_name, most_assists_count = None, None
+        if not club_outfield.empty and club_outfield["goals"].notna().any():
+            top = club_outfield.loc[club_outfield["goals"].idxmax()]
+            top_scorer_name, top_scorer_goals = top["player_name"], int(top["goals"])
+        if not club_outfield.empty and club_outfield["primary_assists"].notna().any():
+            top_a = club_outfield.loc[club_outfield["primary_assists"].idxmax()]
+            most_assists_name, most_assists_count = top_a["player_name"], int(top_a["primary_assists"])
+
+        rows.append({
+            "team_id": team_id,
+            "team_name": info["name"],
+            "conference": info["conference"],
+            "color": info["color"],
+            "games_played": len(regular),
+            "wins": wins, "draws": draws, "losses": losses,
+            "goals_for": int(regular["gf"].sum()), "goals_against": int(regular["ga"].sum()),
+            "goal_diff": int(regular["gf"].sum() - regular["ga"].sum()),
+            "points": wins * 3 + draws,
+            "last_result": last_result,
+            "last_result_score": f"{last_result}  {last_gf}-{last_ga}",
+            "last_opponent": opponent_name,
+            "last_result_date": last_game["date_time_utc"].strftime("%Y-%m-%d"),
+            "form": form,
+            "current_manager": manager_name_by_id.get(last_manager_id) or "Unknown",
+            "top_scorer_name": top_scorer_name,
+            "top_scorer_goals": top_scorer_goals,
+            "most_assists_name": most_assists_name,
+            "most_assists_count": most_assists_count,
+        })
+
+    summary = pd.DataFrame(rows)
+    summary = summary.sort_values(["points", "goal_diff", "goals_for"], ascending=False).reset_index(drop=True)
+    summary["league_rank"] = summary.index + 1
+    summary["conference_rank"] = summary.groupby("conference")["points"].rank(
+        method="first", ascending=False
+    ).astype(int)
+    return summary
+
+
 def main() -> None:
     os.makedirs(PROCESSED_DIR, exist_ok=True)
 
     teams = pd.DataFrame(_load_raw("teams"))
+    teams = teams[teams["team_id"].isin(TEAM_META)].copy()
+    teams["conference"] = teams["team_id"].map(lambda t: TEAM_META[t]["conference"])
+    teams["color"] = teams["team_id"].map(lambda t: TEAM_META[t]["color"])
     teams.to_csv(os.path.join(PROCESSED_DIR, "teams.csv"), index=False)
 
     outfield, unmatched_outfield = build_outfield()
@@ -175,6 +262,10 @@ def main() -> None:
     gk, unmatched_gk = build_goalkeepers()
     gk.to_csv(os.path.join(PROCESSED_DIR, "gk_full.csv"), index=False)
     print(f"Wrote gk_full.csv: {len(gk)} rows")
+
+    club_summary = build_club_summary(outfield)
+    club_summary.to_csv(os.path.join(PROCESSED_DIR, "club_summary.csv"), index=False)
+    print(f"Wrote club_summary.csv: {len(club_summary)} clubs")
 
     with open(os.path.join(RAW_DIR, "meta.json")) as f:
         meta = json.load(f)

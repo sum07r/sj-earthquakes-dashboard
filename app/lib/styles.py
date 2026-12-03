@@ -44,10 +44,15 @@ div[data-testid="stAppViewContainer"] {{
     margin-bottom: 2px;
 }}
 .kpi-value {{
-    font-size: 30px;
+    font-size: clamp(16px, 1.6vw, 24px);
     font-weight: 600;
     color: #F4F7FB;
-    line-height: 1.1;
+    line-height: 1.2;
+    word-break: normal;
+    overflow-wrap: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }}
 .kpi-sub {{ font-size: 12px; color: #6C7E9C; margin-top: 2px; }}
 
@@ -100,12 +105,55 @@ div[data-testid="stMetric"] {{
     color: #F4F7FB;
 }}
 .player-card .meta {{ color: #8CA0C2; font-size: 13px; }}
+
+.club-header {{ display: flex; align-items: center; gap: 18px; margin-bottom: 6px; }}
+.club-badge {{
+    width: 56px; height: 56px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 18px;
+    color: #0B1120; flex-shrink: 0;
+    box-shadow: 0 0 0 3px rgba(255,255,255,0.08);
+}}
+.club-name {{ font-family: 'Oswald', sans-serif; font-size: 30px; font-weight: 700; color: #F4F7FB; text-transform: uppercase; line-height: 1.1; }}
+.club-subtitle {{ color: #8CA0C2; font-size: 13px; margin-top: 2px; }}
+
+.form-dots {{ display: flex; gap: 6px; }}
+.form-dot {{
+    width: 24px; height: 24px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: #0B1120;
+}}
 </style>
 """
 
 
 def inject() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
+
+
+def club_badge_html(abbreviation: str, color: str) -> str:
+    return f'<div class="club-badge" style="background:{color};">{abbreviation}</div>'
+
+
+def form_dots_html(form: str) -> str:
+    colors = {"W": POSITIVE, "D": ACCENT_WARM, "L": NEGATIVE}
+    dots = "".join(
+        f'<div class="form-dot" style="background:{colors.get(r, "#444")};">{r}</div>' for r in form
+    )
+    return f'<div class="form-dots">{dots}</div>'
+
+
+def club_header(name: str, abbreviation: str, color: str, subtitle: str) -> None:
+    st.markdown(
+        f"""<div class="club-header">
+            {club_badge_html(abbreviation, color)}
+            <div>
+                <div class="club-name">{name}</div>
+                <div class="club-subtitle">{subtitle}</div>
+            </div>
+        </div>""",
+        unsafe_allow_html=True,
+    )
 
 
 def kpi_row(items: list[tuple[str, str, str]]) -> None:

@@ -48,12 +48,19 @@ def main() -> None:
     with open(os.path.join(RAW_DIR, "players.json"), "w") as f:
         json.dump(players, f)
 
+    print("Fetching managers...", flush=True)
+    managers = _get("/mls/managers")
+    print(f"  {len(managers)} managers")
+    with open(os.path.join(RAW_DIR, "managers.json"), "w") as f:
+        json.dump(managers, f)
+
     season_used = None
     for name, path in [
         ("xgoals", "/mls/players/xgoals"),
         ("goals_added", "/mls/players/goals-added"),
         ("xpass", "/mls/players/xpass"),
         ("gk_goals_added", "/mls/goalkeepers/goals-added"),
+        ("games", "/mls/games"),
     ]:
         print(f"Fetching {name}...", flush=True)
         data, season = _get_with_season_fallback(path)

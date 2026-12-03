@@ -1,32 +1,31 @@
-team_id,team_name,team_short_name,team_abbreviation
-0KPqjA456v,San Jose Earthquakes,San Jose,SJE
-19vQ2095K6,New England Revolution,New England,NER
-4wM42l4qjB,Chivas USA,Chivas,CHV
-9z5k7Yg5A3,Philadelphia Union,Philadelphia,PHI
-APk5LGOMOW,CF Montréal,Montréal,MTL
-EKXMeX3Q64,D.C. United,D.C. United,DCU
-KAqBN0Vqbg,Atlanta United FC,Atlanta,ATL
-NPqxKXZ59d,Charlotte FC,Charlotte,CLT
-NWMWlBK5lz,FC Cincinnati,Cincinnati,CIN
-Vj58weDM8n,New York City FC,New York City,NYC
-WBLMvYAQxe,Portland Timbers FC,Portland,POR
-X0Oq66zq6D,Chicago Fire FC,Chicago,CHI
-YgOMngl5wN,Houston Dynamo FC,Houston,HOU
-Z2vQ1xlqrA,Sporting Kansas City,Kansas City,SKC
-a2lqR4JMr0,Real Salt Lake,Salt Lake,RSL
-a2lqRX2Mr0,New York Red Bulls,New York,NYRB
-eVq3ya6MWO,Los Angeles FC,Los Angeles FC,LAFC
-gpMOLwl5zy,Austin FC,Austin,ATX
-jYQJ19EqGR,Seattle Sounders FC,Seattle,SEA
-jYQJ8EW5GR,Orlando City SC,Orlando City,ORL
-kRQabn8MKZ,Toronto FC,Toronto,TOR
-kRQand1MKZ,Minnesota United FC,Minnesota,MIN
-kaDQ0wRqEv,LA Galaxy,LA Galaxy,LAG
-lgpMOvnQzy,Vancouver Whitecaps FC,Vancouver,VAN
-mKAqBBmqbg,FC Dallas,Dallas,FCD
-mvzqoLZQap,Columbus Crew,Columbus,CLB
-pzeQZ6xQKw,Colorado Rapids,Colorado,COL
-vzqoOgNqap,Nashville SC,Nashville,NSH
-wvq9B9wQWn,St. Louis City SC,St. Louis,STL
-zeQZBOzQKw,San Diego FC,San Diego,SD
-zeQZkL1MKw,Inter Miami CF,Miami,MIA
+team_id,team_name,team_short_name,team_abbreviation,conference,color
+0KPqjA456v,San Jose Earthquakes,San Jose,SJE,Western,#005DAA
+19vQ2095K6,New England Revolution,New England,NER,Eastern,#E31937
+9z5k7Yg5A3,Philadelphia Union,Philadelphia,PHI,Eastern,#0F4C81
+APk5LGOMOW,CF Montréal,Montréal,MTL,Eastern,#0033A0
+EKXMeX3Q64,D.C. United,D.C. United,DCU,Eastern,#E51937
+KAqBN0Vqbg,Atlanta United FC,Atlanta,ATL,Eastern,#C9A227
+NPqxKXZ59d,Charlotte FC,Charlotte,CLT,Eastern,#1A85C8
+NWMWlBK5lz,FC Cincinnati,Cincinnati,CIN,Eastern,#FF5910
+Vj58weDM8n,New York City FC,New York City,NYC,Eastern,#6CADDF
+WBLMvYAQxe,Portland Timbers FC,Portland,POR,Western,#00824B
+X0Oq66zq6D,Chicago Fire FC,Chicago,CHI,Eastern,#9A3324
+YgOMngl5wN,Houston Dynamo FC,Houston,HOU,Western,#F7971D
+Z2vQ1xlqrA,Sporting Kansas City,Kansas City,SKC,Western,#004B8D
+a2lqR4JMr0,Real Salt Lake,Salt Lake,RSL,Western,#00205B
+a2lqRX2Mr0,New York Red Bulls,New York,NYRB,Eastern,#ED1E36
+eVq3ya6MWO,Los Angeles FC,Los Angeles FC,LAFC,Western,#C39E6D
+gpMOLwl5zy,Austin FC,Austin,ATX,Western,#00B140
+jYQJ19EqGR,Seattle Sounders FC,Seattle,SEA,Western,#6DBE4B
+jYQJ8EW5GR,Orlando City SC,Orlando City,ORL,Eastern,#633492
+kRQabn8MKZ,Toronto FC,Toronto,TOR,Eastern,#B81137
+kRQand1MKZ,Minnesota United FC,Minnesota,MIN,Western,#7AC4EF
+kaDQ0wRqEv,LA Galaxy,LA Galaxy,LAG,Western,#1C4D9E
+lgpMOvnQzy,Vancouver Whitecaps FC,Vancouver,VAN,Western,#00B2A9
+mKAqBBmqbg,FC Dallas,Dallas,FCD,Western,#E31E24
+mvzqoLZQap,Columbus Crew,Columbus,CLB,Eastern,#FFD200
+pzeQZ6xQKw,Colorado Rapids,Colorado,COL,Western,#960A2B
+vzqoOgNqap,Nashville SC,Nashville,NSH,Eastern,#C9A227
+wvq9B9wQWn,St. Louis City SC,St. Louis,STL,Western,#E2231A
+zeQZBOzQKw,San Diego FC,San Diego,SD,Western,#004C97
+zeQZkL1MKw,Inter Miami CF,Miami,MIA,Eastern,#EC1C62

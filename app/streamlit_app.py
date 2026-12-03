@@ -1,4 +1,4 @@
-"""San Jose Earthquakes club dashboard (MVP).
+"""MLS club dashboard (MVP) — works for any of the 30 active MLS clubs.
 
 Run the ETL scripts first to populate data/processed/:
     cd etl && python fetch_asa.py && python fetch_salaries.py && python build_dataset.py
@@ -9,25 +9,19 @@ import pandas as pd
 import streamlit as st
 from lib import charts, scoring, styles
 from lib.data_loader import (
-    EARTHQUAKES_NAME,
-    EARTHQUAKES_TEAM_ID,
     data_available,
+    load_club_summary,
     load_goalkeepers,
     load_meta,
     load_outfield,
+    load_teams,
 )
 
-st.set_page_config(page_title="SJ Earthquakes Dashboard", layout="wide", page_icon="⚽")
+st.set_page_config(page_title="MLS Club Dashboard", layout="wide", page_icon="⚽")
 styles.inject()
 
-st.title(f"{EARTHQUAKES_NAME} — Club Dashboard")
-st.caption(
-    "MVP built on American Soccer Analysis's public stats API and the MLSPA public salary "
-    "guide. See **Known limitations** at the bottom of the Scouting tab before relying on this "
-    "for real decisions."
-)
-
 if not data_available():
+    st.title("MLS Club Dashboard")
     st.error(
         "No processed data found. Run the ETL pipeline first:\n\n"
         "```\ncd etl\npython fetch_asa.py\npython fetch_salaries.py\npython build_dataset.py\n```"
@@ -36,10 +30,54 @@ if not data_available():
 
 outfield = load_outfield()
 goalkeepers = load_goalkeepers()
+teams = load_teams()
+club_summary = load_club_summary()
 meta = load_meta()
 
-outfield_squad = outfield[outfield["current_team_id"] == EARTHQUAKES_TEAM_ID].copy()
-gk_squad = goalkeepers[goalkeepers["current_team_id"] == EARTHQUAKES_TEAM_ID].copy()
+team_names = sorted(teams["team_name"].tolist())
+default_index = team_names.index("San Jose Earthquakes") if "San Jose Earthquakes" in team_names else 0
+selected_name = st.selectbox("Club", team_names, index=default_index)
+
+team_row = teams[teams["team_name"] == selected_name].iloc[0]
+TEAM_ID = team_row["team_id"]
+TEAM_NAME = team_row["team_name"]
+TEAM_COLOR = team_row["color"]
+TEAM_ABBR = team_row["team_abbreviation"]
+TEAM_CONFERENCE = team_row["conference"]
+
+club_row = club_summary[club_summary["team_id"] == TEAM_ID]
+club = club_row.iloc[0] if not club_row.empty else None
+
+styles.club_header(
+    TEAM_NAME, TEAM_ABBR, TEAM_COLOR,
+    f"{TEAM_CONFERENCE} Conference · MLS {meta.get('season_used', '')}",
+)
+st.caption(
+    "MVP built on American Soccer Analysis's public stats API and the MLSPA public salary "
+    "guide. See **Known limitations** at the bottom of the Scouting tab before relying on this "
+    "for real decisions."
+)
+
+if club is not None:
+    col_kpi, col_form = st.columns([4, 1])
+    with col_kpi:
+        styles.kpi_row([
+            ("League Position", f"#{int(club['league_rank'])}", f"of 30 clubs · {int(club['points'])} pts"),
+            ("Conference Position", f"#{int(club['conference_rank'])}", f"{TEAM_CONFERENCE} · {int(club['wins'])}W-{int(club['draws'])}D-{int(club['losses'])}L"),
+            ("Last Result", club["last_result_score"], f"vs {club['last_opponent']} · {club['last_result_date']}"),
+            ("Manager", str(club["current_manager"]), "head coach"),
+            ("Top Scorer", f"{club['top_scorer_name']}" if pd.notna(club["top_scorer_name"]) else "—",
+             f"{int(club['top_scorer_goals'])} goals" if pd.notna(club["top_scorer_goals"]) else ""),
+            ("Most Assists", f"{club['most_assists_name']}" if pd.notna(club["most_assists_name"]) else "—",
+             f"{int(club['most_assists_count'])} assists" if pd.notna(club["most_assists_count"]) else ""),
+        ])
+    with col_form:
+        st.markdown('<div class="kpi-label" style="margin-bottom:6px;">FORM (LAST 5)</div>', unsafe_allow_html=True)
+        st.markdown(styles.form_dots_html(str(club["form"])), unsafe_allow_html=True)
+    st.caption("All 2026 fixtures are complete (regular season + playoffs) — no next fixture scheduled yet.")
+
+outfield_squad = outfield[outfield["current_team_id"] == TEAM_ID].copy()
+gk_squad = goalkeepers[goalkeepers["current_team_id"] == TEAM_ID].copy()
 
 ALL_POSITIONS = sorted(outfield["general_position"].dropna().unique().tolist()) + ["GK"]
 
@@ -94,7 +132,7 @@ SQUAD_COLUMN_CONFIG = {
 tab1, tab2, tab3 = st.tabs(["Team Dashboard", "Player Stats", "Scouting"])
 
 with tab1:
-    styles.section_tag("Club Overview")
+    styles.section_tag("Squad Overview")
     total_minutes = int(outfield_squad["minutes_played"].sum() + gk_squad["minutes_played"].sum())
     total_xg = outfield_squad["xgoals"].sum() if "xgoals" in outfield_squad.columns else 0
     total_goals = outfield_squad["goals"].sum() if "goals" in outfield_squad.columns else 0
@@ -103,7 +141,7 @@ with tab1:
         ("Squad Size", str(squad_size), "outfield + goalkeepers"),
         ("Minutes Played", f"{total_minutes:,}", "season total"),
         ("Goals", f"{int(total_goals)}", f"xG: {total_xg:.1f}"),
-        ("Season", str(meta.get("season_used", "—")), "data source: ASA"),
+        ("Goal Diff", f"{int(club['goal_diff']):+d}" if club is not None else "—", "regular season"),
     ])
 
     st.subheader("Squad")
@@ -129,13 +167,13 @@ with tab1:
 
     st.divider()
     col3, col4 = st.columns(2)
+    labels = [a.capitalize() for a in scoring.OUTFIELD_ACTIONS]
     with col3:
         team_avg = [outfield_squad[f"pctl_{a}"].mean() for a in scoring.OUTFIELD_ACTIONS]
         league_avg = [outfield[f"pctl_{a}"].mean() for a in scoring.OUTFIELD_ACTIONS]
-        labels = [a.capitalize() for a in scoring.OUTFIELD_ACTIONS]
         fig3 = charts.pentagon_compare_chart(
             labels,
-            [("Earthquakes squad avg", team_avg), ("League average", league_avg)],
+            [(f"{TEAM_NAME} avg", team_avg), ("League average", league_avg)],
             "Squad profile vs. league average",
         )
         st.plotly_chart(fig3, use_container_width=True)
@@ -146,9 +184,9 @@ with tab1:
 
 with tab2:
     styles.section_tag("Player Stats")
-    scope = st.radio("Scope", [f"{EARTHQUAKES_NAME} only", "Full league"], horizontal=True)
-    scoped_outfield = outfield_squad if scope.startswith("San Jose") else outfield
-    scoped_gk = gk_squad if scope.startswith("San Jose") else goalkeepers
+    scope = st.radio("Scope", [f"{TEAM_NAME} only", "Full league"], horizontal=True)
+    scoped_outfield = outfield_squad if scope.startswith(TEAM_NAME) else outfield
+    scoped_gk = gk_squad if scope.startswith(TEAM_NAME) else goalkeepers
 
     display_cols = [
         "player_name", "general_position", "team_name", "minutes_played",
@@ -237,7 +275,7 @@ with tab3:
         is_gk = position == "GK"
         pool = goalkeepers if is_gk else outfield[outfield["general_position"] == position]
         current_squad_pool = gk_squad if is_gk else outfield_squad[outfield_squad["general_position"] == position]
-        pool = pool[pool["current_team_id"] != EARTHQUAKES_TEAM_ID].copy()
+        pool = pool[pool["current_team_id"] != TEAM_ID].copy()
 
         with_salary = pool[pool["base_salary"].notna() & (pool["base_salary"] <= budget)].copy()
         unknown_salary = pool[pool["base_salary"].isna()].copy()
@@ -304,6 +342,10 @@ with tab3:
     )
 
     with st.expander("Known limitations"):
+        squad_unmatched = pd.concat([
+            outfield_squad[outfield_squad["base_salary"].isna()]["player_name"],
+            gk_squad[gk_squad["base_salary"].isna()]["player_name"],
+        ]).tolist()
         st.markdown(
             f"""
 - **Data source**: season **{meta.get('season_used')}** stats from American Soccer Analysis's
@@ -311,10 +353,15 @@ with tab3:
   not guaranteed stable.
 - **Salary matching**: player names are matched between ASA and the MLSPA salary guide by basic
   normalization, not fuzzy matching — some players will show no salary.
-  Unmatched Earthquakes players: {", ".join(meta.get("unmatched_salary_names_earthquakes", [])) or "none"}.
+  Unmatched {TEAM_NAME} players: {", ".join(squad_unmatched) or "none"}.
 - **Minutes floor**: players under {meta.get('min_minutes_floor', 300)} minutes this season are
   excluded from percentiles and scouting (too small a sample to be meaningful).
 - **Budget vs. real cost**: base salary is a proxy for transfer cost, not a real transfer fee.
 - **Mid-season transfers**: a player's club reflects only their most recent team this season.
+- **Club overview**: league/conference position and points come from ASA's regular-season game
+  results (playoffs excluded from the table, included in "Form"); crest, stadium, and club honours
+  aren't available from this data source.
+- **Next fixture**: not shown once a season's fixtures are all complete (e.g. post-season) — there's
+  nothing scheduled yet for the next season.
             """
         )

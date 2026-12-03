@@ -29,11 +29,16 @@ def load_goalkeepers() -> pd.DataFrame:
 
 
 @st.cache_data
+def load_club_summary() -> pd.DataFrame:
+    return pd.read_csv(os.path.join(PROCESSED_DIR, "club_summary.csv"))
+
+
+@st.cache_data
 def load_meta() -> dict:
     with open(os.path.join(PROCESSED_DIR, "meta.json")) as f:
         return json.load(f)
 
 
 def data_available() -> bool:
-    required = ["teams.csv", "player_full.csv", "gk_full.csv", "meta.json"]
+    required = ["teams.csv", "player_full.csv", "gk_full.csv", "club_summary.csv", "meta.json"]
     return all(os.path.exists(os.path.join(PROCESSED_DIR, f)) for f in required)

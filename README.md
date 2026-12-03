@@ -1,17 +1,23 @@
-# San Jose Earthquakes Dashboard (MVP)
+# MLS Club Dashboard (MVP)
 
-A Football-Manager-style dashboard for the San Jose Earthquakes: squad overview, league-wide
-player stats, and a scouting feature that ranks candidate players by position fit, team tactic,
-and budget.
+A Football-Manager-style dashboard for **any of the 30 active MLS clubs** (pick one from the
+dropdown): a club overview header (league/conference position, last result, form, manager, top
+scorer, most assists), a squad dashboard with FIFA-style percentile radars, league-wide player
+stats, and a scouting feature that ranks candidate players by position fit, team tactic, and
+budget.
 
 ## Data sources
 
 - **[American Soccer Analysis](https://www.americansocceranalysis.com/)** — a public, if
   undocumented, JSON API (`app.americansocceranalysis.com/api/v1/`) providing real 2026 MLS
   season stats: shooting/output (`xgoals`), ASA's position-agnostic "goals added" (g+) metric,
-  passing (`xpass`), and goalkeeper-specific g+.
+  passing (`xpass`), goalkeeper-specific g+, the full match schedule/results (`games`), and a
+  manager lookup (`managers`). Club standings, form, last result, and top scorer/assists are all
+  derived from this raw match and player data — ASA doesn't publish a standings endpoint directly.
 - **[MLSPA salary guide](https://www.mlsplayers.org/salary-guide)** — the public, current MLS
   player salary table (base salary + guaranteed compensation), scraped directly from the page.
+- **Conference assignment and club accent colors** are hardcoded in `etl/mls_team_meta.py` (not
+  available from ASA) — also used to filter ASA's team list down to the 30 currently-active clubs.
 
 ## Setup
 
@@ -41,8 +47,8 @@ rank against every other player at the same position, league-wide**, not summed 
 "team tactic" (Possession / Counter-attack / Balanced) picks how those six percentiles are
 weighted into one fit score — e.g. Possession weights Passing and Receiving higher, Counter-attack
 weights Dribbling and Shooting higher. Scouting candidates are filtered by position, budget
-(compared against MLSPA base salary), and exclude current Earthquakes players, then ranked by
-that fit score.
+(compared against MLSPA base salary), and exclude players already on the selected club, then
+ranked by that fit score.
 
 ## Known limitations
 
@@ -56,3 +62,9 @@ that fit score.
   sample to be meaningful).
 - A player's club reflects only their most recent team this season (mid-season transfers aren't
   split out).
+- League/conference position and points are computed from ASA's regular-season match results
+  (playoffs are excluded from the table but included in the "Form" indicator).
+- No crest, stadium, founding year, or club honours — ASA doesn't publish them, so the club
+  header uses a colored badge instead of a real logo.
+- "Next fixture" only shows once a new season's schedule exists; once a season's matches are all
+  complete, the header shows the last result and standings only.
